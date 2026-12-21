@@ -1,6 +1,6 @@
 {
   "name": "dual-slide-pdf",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "DualSlide PDF",
   "description": "Cross-platform PDF reader with side-by-side 1-page-offset synchronized continuous scrolling",
   "main": "dist-electron/main.js",

@@ -15,10 +15,15 @@ export interface PageSlotLayout {
   pageNumber: number;
   /** 0-based index */
   index: number;
+  /** Paper rectangle top offset inside the column strip */
   top: number;
   width: number;
   height: number;
   scale: number;
+  /** Outer scroll frame top offset (equals `top` in normal mode; full-viewport frame in fullscreen) */
+  frameTop: number;
+  /** Outer scroll frame height (equals `height` in normal mode; >= viewportHeight in fullscreen) */
+  frameHeight: number;
 }
 
 export interface RecentFile {

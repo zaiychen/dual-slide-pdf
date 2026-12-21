@@ -99,6 +99,7 @@ export function App() {
   const searchAutoJumpedRef = useRef(false);
   const currentLeftPageRef = useRef(1);
   currentLeftPageRef.current = status.leftPage;
+  const preFullscreenZoomRef = useRef<{ zoomMode: ZoomMode; customScale: number } | null>(null);
 
   // Persist UI preferences
   useEffect(() => {
@@ -181,6 +182,15 @@ export function App() {
         setIsFullscreen(fs);
         if (fs) {
           setOutlineOpen(false);
+          preFullscreenZoomRef.current = {
+            zoomMode: prefsRef.current.zoomMode,
+            customScale: prefsRef.current.customScale,
+          };
+          setZoomMode('fit-height');
+        } else if (preFullscreenZoomRef.current) {
+          setZoomMode(preFullscreenZoomRef.current.zoomMode);
+          setCustomScale(preFullscreenZoomRef.current.customScale);
+          preFullscreenZoomRef.current = null;
         }
       });
     }
@@ -190,6 +200,15 @@ export function App() {
       setIsFullscreen(fs);
       if (fs) {
         setOutlineOpen(false);
+        preFullscreenZoomRef.current = {
+          zoomMode: prefsRef.current.zoomMode,
+          customScale: prefsRef.current.customScale,
+        };
+        setZoomMode('fit-height');
+      } else if (preFullscreenZoomRef.current) {
+        setZoomMode(preFullscreenZoomRef.current.zoomMode);
+        setCustomScale(preFullscreenZoomRef.current.customScale);
+        preFullscreenZoomRef.current = null;
       }
     };
     document.addEventListener('fullscreenchange', onDomFullscreen);

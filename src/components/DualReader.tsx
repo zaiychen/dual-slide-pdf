@@ -7,7 +7,6 @@ import {
   normalizedPositionToOffset,
   offsetToNormalizedPosition,
   stepPageScrollOffset,
-  TOP_PAD,
   type NormalizedPosition,
 } from '../core/syncMath';
 import type { PageSlotLayout, StepSize, ZoomMode } from '../types/reader';
@@ -73,6 +72,7 @@ export function DualReader({
     initialPosition ?? { index: 0, ratio: 0, inGap: false }
   );
   const prevEngineRef = useRef<PdfDocumentEngine | null>(null);
+  const prevFullscreenRef = useRef(isFullscreen);
   const prevLayoutKeyRef = useRef<string>('');
   const pendingScrollRestoreRef = useRef(false);
   const rafRef = useRef<number | null>(null);
@@ -109,8 +109,19 @@ export function DualReader({
   const halfWidth = Math.max(200, Math.floor((viewport.width - DIVIDER_WIDTH) / 2));
 
   const metrics = useMemo(
-    () => buildLayoutMetrics(engine.pages, zoomMode, customScale, halfWidth, viewport.height),
-    [engine.pages, zoomMode, customScale, halfWidth, viewport.height]
+    () =>
+      buildLayoutMetrics(
+        engine.pages,
+        zoomMode,
+        customScale,
+        halfWidth,
+        viewport.height,
+        undefined,
+        undefined,
+        undefined,
+        { presentationMode: isFullscreen }
+      ),
+    [engine.pages, zoomMode, customScale, halfWidth, viewport.height, isFullscreen]
   );
 
   // Widen stage only in custom zoom when pages exceed pane width so horizontal scrolling works cleanly
@@ -138,7 +149,7 @@ export function DualReader({
         metrics.slots,
         leftOffset,
         viewport.height,
-        TOP_PAD,
+        metrics.topPad,
         OVERSCAN_PAGES
       );
       const nextRight =
@@ -147,7 +158,7 @@ export function DualReader({
               metrics.slots,
               rightOffset,
               viewport.height,
-              TOP_PAD,
+              metrics.topPad,
               OVERSCAN_PAGES
             )
           : null;
@@ -191,14 +202,16 @@ export function DualReader({
     [engine, metrics, onAnchorChange, onStatusChange, viewport.height]
   );
 
-  // Restore scroll anchor whenever layout geometry changes (zoom / resize / sidebar / new doc)
-  const layoutKey = `${zoomMode}|${customScale}|${halfWidth}|${viewport.height}|${engine.pageCount}`;
+  // Restore scroll anchor whenever layout geometry changes (zoom / resize / sidebar / fullscreen / new doc)
+  const layoutKey = `${zoomMode}|${customScale}|${halfWidth}|${viewport.height}|${engine.pageCount}|${isFullscreen ? 1 : 0}`;
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
 
     const isNewDoc = prevEngineRef.current !== engine;
+    const enteredFullscreen = !prevFullscreenRef.current && isFullscreen;
     prevEngineRef.current = engine;
+    prevFullscreenRef.current = isFullscreen;
 
     if (isNewDoc) {
       const startAnchor: NormalizedPosition = initialPosition
@@ -226,6 +239,12 @@ export function DualReader({
     prevLayoutKeyRef.current = layoutKey;
 
     if (isNewLayout) {
+      if (enteredFullscreen) {
+        const slot = metrics.slots[Math.min(anchorRef.current.index, metrics.slots.length - 1)];
+        if (slot && slot.frameHeight <= viewport.height + 1) {
+          anchorRef.current = { index: slot.index, ratio: 0, inGap: false };
+        }
+      }
       const target = normalizedPositionToOffset(anchorRef.current, metrics.slots, metrics.gap);
       const clamped = Math.min(Math.max(0, target), metrics.maxScrollTop);
       pendingScrollRestoreRef.current = Math.abs(el.scrollTop - clamped) > 0.5;
@@ -264,7 +283,7 @@ export function DualReader({
         const el = scrollRef.current;
         if (!el || metrics.slots.length === 0) return;
         const idx = Math.min(Math.max(0, Math.round(pageNumber) - 1), metrics.slots.length - 1);
-        const target = Math.min(metrics.slots[idx].top, metrics.maxScrollTop);
+        const target = Math.min(metrics.slots[idx].frameTop, metrics.maxScrollTop);
         el.scrollTo({ top: target, behavior: 'auto' });
         syncVisualTransforms(target, true, true);
       },
@@ -272,6 +291,15 @@ export function DualReader({
         const el = scrollRef.current;
         if (!el || metrics.slots.length === 0) return;
         const clampedIdx = Math.min(Math.max(0, pageIndex), metrics.slots.length - 1);
+        const slot = metrics.slots[clampedIdx];
+        // When an entire slide fits inside one presentation frame, snap cleanly to that frame
+        // so search/outline/link jumps keep the whole slide centered rather than half-scrolled.
+        if (isFullscreen && slot.frameHeight <= viewport.height + 1) {
+          const target = Math.min(Math.max(0, slot.frameTop), metrics.maxScrollTop);
+          el.scrollTo({ top: target, behavior: 'auto' });
+          syncVisualTransforms(target, true, true);
+          return;
+        }
         const clampedRatio = Math.min(Math.max(0, ratio), 1);
         const rawTarget = normalizedPositionToOffset(
           { index: clampedIdx, ratio: clampedRatio, inGap: false },
@@ -308,7 +336,7 @@ export function DualReader({
     };
     onControllerReady(controller);
     return () => onControllerReady(null);
-  }, [metrics, onControllerReady, stepSize, syncVisualTransforms, viewport.height]);
+  }, [isFullscreen, metrics, onControllerReady, stepSize, syncVisualTransforms, viewport.height]);
 
   const leftSlots: PageSlotLayout[] = useMemo(() => {
     if (!leftRange) return [];
@@ -347,7 +375,7 @@ export function DualReader({
             <div
               ref={leftStripRef}
               className="pane-strip"
-              style={{ paddingTop: `${TOP_PAD}px` }}
+              style={{ paddingTop: `${metrics.topPad}px` }}
             >
               <div className="pane-strip-inner">
                 {leftSlots.map((slot) => (
@@ -374,7 +402,7 @@ export function DualReader({
             <div
               ref={rightStripRef}
               className="pane-strip"
-              style={{ paddingTop: `${TOP_PAD}px` }}
+              style={{ paddingTop: `${metrics.topPad}px` }}
             >
               <div className="pane-strip-inner">
                 {rightSlots.map((slot) => (

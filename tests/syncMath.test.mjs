@@ -102,3 +102,69 @@ test('visible range respects overscan buffer', () => {
   const range = findVisibleRange(m.slots, m.slots[10].top, 800, m.topPad, 2);
   assert.deepEqual(range, { start: 8, end: 12 });
 });
+
+test('fullscreen presentation mode shows strictly 2 Beamer slides auto-fitted and centered', () => {
+  const beamer16x9 = Array.from({ length: 5 }, (_, i) => ({
+    pageNumber: i + 1,
+    width: 453.54,
+    height: 255.12,
+  }));
+  const paneWidth = 720;
+  const viewportHeight = 900;
+  const m = buildLayoutMetrics(
+    beamer16x9,
+    'fit-height',
+    1,
+    paneWidth,
+    viewportHeight,
+    PAGE_GAP,
+    undefined,
+    undefined,
+    { presentationMode: true }
+  );
+
+  // Each frame fills exactly 1 viewport height with 0 gap and centered slide
+  assert.equal(m.gap, 0);
+  assert.equal(m.topPad, 0);
+  assert.equal(m.slots[0].frameHeight, viewportHeight);
+  assert.ok(m.slots[0].width > paneWidth - 25 && m.slots[0].width <= paneWidth - 19);
+  assert.ok(Math.abs(m.slots[0].top - (viewportHeight - m.slots[0].height) / 2) < 0.01);
+
+  // At scrollTop = 0: strictly page 1 on left, strictly page 2 on right (never 4 slides!)
+  const rightAtStart = mapLeftToRightOffset(0, m.slots, m.gap);
+  assert.deepEqual(findVisibleRange(m.slots, 0, viewportHeight, m.topPad, 0), { start: 0, end: 0 });
+  assert.deepEqual(findVisibleRange(m.slots, rightAtStart, viewportHeight, m.topPad, 0), { start: 1, end: 1 });
+
+  // After stepping 1 slide: strictly page 2 on left, strictly page 3 on right
+  const step1 = stepPageScrollOffset(0, 1, m.slots, m.maxScrollTop);
+  assert.equal(step1, viewportHeight);
+  const rightAtStep1 = mapLeftToRightOffset(step1, m.slots, m.gap);
+  assert.deepEqual(findVisibleRange(m.slots, step1, viewportHeight, m.topPad, 0), { start: 1, end: 1 });
+  assert.deepEqual(findVisibleRange(m.slots, rightAtStep1, viewportHeight, m.topPad, 0), { start: 2, end: 2 });
+
+  // At last slide: left shows page 5, right is blank
+  const lastTop = m.slots[4].frameTop;
+  const rightAtLast = mapLeftToRightOffset(lastTop, m.slots, m.gap);
+  assert.deepEqual(findVisibleRange(m.slots, lastTop, viewportHeight, m.topPad, 0), { start: 4, end: 4 });
+  assert.equal(findVisibleRange(m.slots, rightAtLast, viewportHeight, m.topPad, 0), null);
+});
+
+test('fullscreen auto-fit scales small 4:3 Beamer slide above 4x on large 4K display', () => {
+  const beamer4x3 = [
+    { pageNumber: 1, width: 362.83, height: 272.13 },
+    { pageNumber: 2, width: 362.83, height: 272.13 },
+  ];
+  const m = buildLayoutMetrics(
+    beamer4x3,
+    'fit-height',
+    1,
+    1920,
+    2160,
+    PAGE_GAP,
+    undefined,
+    undefined,
+    { presentationMode: true }
+  );
+  assert.ok(m.slots[0].scale > 5.0, `expected scale > 5.0, got ${m.slots[0].scale}`);
+  assert.ok(m.slots[0].width > 1895 && m.slots[0].width <= 1901);
+});
