@@ -1,0 +1,33 @@
+{
+  "name": "dual-slide-pdf",
+  "version": "0.1.0",
+  "author": "DualSlide PDF",
+  "description": "Cross-platform PDF reader with side-by-side 1-page-offset synchronized continuous scrolling",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.electron.json --noEmit",
+    "build:electron": "tsc -p tsconfig.electron.json",
+    "build:renderer": "vite build",
+    "build": "npm run typecheck && npm run build:electron && npm run build:renderer",
+    "test:math": "tsc --module CommonJS --target ES2022 --moduleResolution node --outDir .test-dist src/core/syncMath.ts src/core/searchText.ts && node --test tests/syncMath.test.mjs tests/searchText.test.mjs",
+    "pack:mac": "npm run build && electron-builder --mac",
+    "pack:win": "npm run build && electron-builder --win",
+    "pack": "npm run build && electron-builder"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^4.10.38",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^33.3.1",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7"
+  }
+}
